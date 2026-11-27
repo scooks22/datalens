@@ -1,11 +1,15 @@
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Papa from 'papaparse'
 import {
   BarChart, Bar, XAxis, YAxis,
   CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts'
-import { useAuthProfileReady } from 'deepspace'
+import {
+  useAuthProfileReady,
+  useR2Files,
+  type R2FileInfo
+} from 'deepspace'
 import { Link } from 'react-router-dom'
 import {
   Upload, Database, BarChart3,
@@ -32,7 +36,86 @@ export default function HomePage() {
   const [fileName, setFileName] = useState('sample_sales.csv')
   const [selectedColumn, setSelectedColumn] = useState('Revenue')
   const [error, setError] = useState('')
+const { upload, list, readFile } = useR2Files()
 
+const [savedFiles, setSavedFiles] = useState<R2FileInfo[]>([])
+const [storageBusy, setStorageBusy] = useState(false)
+
+useEffect(() => {
+  if (!isSignedIn) {
+    setSavedFiles([])
+    setRows(sampleData)
+    setFileName('sample_sales.csv')
+    setSelectedColumn('Revenue')
+    return
+  }
+
+  let active = true
+
+  list()
+    .then(files => {
+      if (active) setSavedFiles(files)
+    })
+    .catch(() => {
+      if (active) setError('Unable to retrieve saved datasets.')
+    })
+
+  return () => {
+    active = false
+  }
+}, [isSignedIn, list])
+
+async function openSavedDataset(file: R2FileInfo) {
+  setStorageBusy(true)
+  setError('')
+
+  try {
+    const response = await readFile(file)
+    const blob = await response.blob()
+
+    const name =
+      file.originalName ??
+      file.key.split('/').pop() ??
+      'dataset.csv'
+
+    handleUpload(new File([blob], name))
+  } catch {
+    setError('Unable to open the saved dataset.')
+  } finally {
+    setStorageBusy(false)
+  }
+}
+
+async function saveDataset() {
+  if (!isSignedIn) {
+    setError('Please sign in to save your dataset.')
+    return
+  }
+
+  setStorageBusy(true)
+  setError('')
+
+  try {
+    const csv = Papa.unparse(rows)
+    const file = new File([csv], fileName, {
+      type: 'text/csv'
+    })
+
+    const result = await upload(file)
+
+    if (!result.success) {
+      throw new Error(result.error ?? 'Upload failed.')
+    }
+
+    setSavedFiles(await list())
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : 'Unable to save dataset.'
+    )
+  } finally {
+    setStorageBusy(false)
+  }
+}
   const columns = Object.keys(rows[0] ?? {})
 
   const numericColumns = columns.filter(column => {
@@ -130,6 +213,53 @@ export default function HomePage() {
       <div className="mx-auto max-w-7xl space-y-6">
 
         <header>
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+  <h2 className="mb-3 text-xl font-semibold">
+    Saved Datasets
+  </h2>
+
+  <div className="flex flex-wrap items-center gap-3">
+    <button
+      disabled={storageBusy || !isSignedIn}
+      onClick={() => void saveDataset()}
+      className="rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-500 disabled:opacity-50"
+    >
+      {storageBusy ? 'Processing...' : 'Save Current Dataset'}
+    </button>
+
+    <select
+      disabled={storageBusy || !isSignedIn}
+      value=""
+      onChange={event => {
+        const file = savedFiles.find(
+          item => item.key === event.target.value
+        )
+
+        if (file) void openSavedDataset(file)
+      }}
+      className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2"
+    >
+      <option value="">Open saved dataset</option>
+
+      {savedFiles
+        .filter(file =>
+          (file.originalName ?? file.key)
+            .toLowerCase()
+            .endsWith('.csv')
+        )
+        .map(file => (
+          <option key={file.key} value={file.key}>
+            {file.originalName ?? file.key}
+          </option>
+        ))}
+    </select>
+  </div>
+
+  <p className="mt-3 text-sm text-slate-400">
+    Save and reopen your datasets using DeepSpace cloud storage.
+  </p>
+</section>
+
           <div className="flex items-center gap-3">
             <BarChart3 className="text-indigo-400" size={36} />
             <h1 className="text-4xl font-bold">DataLens</h1>
@@ -165,7 +295,48 @@ export default function HomePage() {
             Collaborative reports
           </Link>
         </section>
+<section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+  <h2 className="mb-3 text-xl font-semibold">
+    Analysis and Reporting
+  </h2>
 
+  <button
+    onClick={async () => {
+      const summary = [
+        `Dataset: ${fileName}`,
+        `Total rows: ${rows.length}`,
+        `Columns: ${columns.join(', ')}`,
+        `Missing values: ${missing}`,
+        `Selected metric: ${selectedColumn || 'None'}`,
+        `Total: ${total}`,
+        `Average: ${average.toFixed(2)}`,
+        'Data preview:',
+        Papa.unparse(rows.slice(0, 20)),
+        'Identify trends and provide actionable recommendations.'
+      ].join('\n')
+
+      try {
+        await navigator.clipboard.writeText(summary)
+        alert('Analysis copied. Paste it into AI Chat or Documents.')
+      } catch {
+        setError('Unable to copy analysis.')
+      }
+    }}
+    className="rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-500"
+  >
+    Copy Analysis Summary
+  </button>
+
+  <div className="mt-4 flex gap-4">
+    <Link to="/assistant" className="text-indigo-400">
+      Open AI Assistant
+    </Link>
+
+    <Link to="/documents" className="text-indigo-400">
+      Create Report
+    </Link>
+  </div>
+</section>
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
           <div className="flex items-center gap-3">
             <Database className="text-indigo-400" />

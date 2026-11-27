@@ -264,9 +264,9 @@ export default function AiChatPage() {
     <div className="relative flex h-full min-h-0 w-full gap-2 bg-muted/40 p-2">
       <div className="flex h-full min-h-0 flex-1 items-center justify-center rounded-xl border border-border bg-background">
         <div className="max-w-md space-y-2 px-8 text-center">
-          <h2 className="text-lg font-medium tracking-tight text-foreground">Your app content</h2>
+          <h2 className="text-lg font-medium tracking-tight text-foreground">DataLens AI Analyst</h2>
           <p className="text-sm text-muted-foreground">
-            Talk to the assistant on the right — it can query your data with server-side tools.
+            Explore dataset trends, uncover insights, and generate actionable recommendations. Copy your analysis summary from the DataLens dashboard to get started.
           </p>
         </div>
       </div>
